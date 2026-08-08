@@ -65,17 +65,29 @@
     .flex-wrap{flex-wrap:wrap}
     .mt-1{margin-top:.5rem}
     @media(max-width:600px){.stats-grid{grid-template-columns:repeat(2,1fr)}}
+    .roleBtn{background:rgba(255,255,255,.12);color:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.25);padding:.3rem .75rem;border-radius:6px;cursor:pointer;font-weight:500;font-size:.75rem;transition:.15s}
+    .roleBtn:hover,.roleBtn.active{background:rgba(255,255,255,.25);color:white}
+    .metric-row{display:flex;justify-content:space-between;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--s200)}
+    .metric-row:last-child{border-bottom:none}
+    .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--s800);color:white;padding:.75rem 1.25rem;border-radius:8px;box-shadow:var(--shadow-lg);opacity:0;transform:translateY(10px);transition:.2s;font-size:.85rem}
+    .toast.show{opacity:1;transform:translateY(0)}
   </style>
 </head>
 <body>
 <header>
   <div class="logo">&#x1F5D1;&#xFE0F; Waste Manager</div>
-  <nav>
+  <nav id="mainNav">
     <button class="active" data-tab="dashboard">Dashboard</button>
     <button data-tab="complaints">Complaints</button>
     <button data-tab="report">Report Issue</button>
     <button data-tab="schedule">Schedule</button>
   </nav>
+  <div id="roleSwitcher" style="display:flex;gap:.25rem;align-items:center;font-size:.8rem">
+    <span style="opacity:.7;margin-right:.25rem">Role:</span>
+    <button data-role="citizen" class="roleBtn active">Citizen</button>
+    <button data-role="collector" class="roleBtn">Collector</button>
+    <button data-role="admin" class="roleBtn">Admin</button>
+  </div>
 </header>
 <main id="app"></main>
 
@@ -86,9 +98,41 @@ function load() {
   try { var r = localStorage.getItem(LS); return r ? JSON.parse(r) : initSeed(); }
   catch (e) { return initSeed(); }
 }
-function initSeed() { return { complaints: (localStorage.getItem(LS+'.seeded') ? [] : [seed('Overflowing Bins','Central Market'),
-  seed('Illegal Dumping','River Bank Road'),seed('Missed Collection','Sunset Apartments')]) }; }
-function Seed(com particular,loc) { return { id: ''+Date.now()+Math.random(), type, location, description: 'Lorem ipsum dolor sit amet consectetur adipiscing elit.', status:'open', date:Date.now() }; }
+function initSeed() {
+  if (localStorage.getItem(LS + '.seeded')) {
+    return { users: [], complaints: [], routes: [], currentUserId: null };
+  }
+  var seedComplaints = [
+    makeSeed('Overflowing Bins', 'Central Market', 'open'),
+    makeSeed('Illegal Dumping', 'River Bank Road', 'open'),
+    makeSeed('Missed Collection', 'Sunset Apartments', 'resolved')
+  ];
+  return {
+    users: [
+      { id: 'u-admin', name: 'Admin User', email: 'admin@waste.gov', role: 'admin' },
+      { id: 'u-collector', name: 'Collector Ravi', email: 'ravi@waste.gov', role: 'collector' },
+      { id: 'u-citizen', name: 'Citizen Priya', email: 'priya@citizen.in', role: 'citizen' }
+    ],
+    complaints: seedComplaints,
+    routes: [
+      { id: 'r1', zone: 'Zone A - Downtown', days: 'Mon / Wed / Fri 7 AM', collector: 'u-collector' },
+      { id: 'r2', zone: 'Zone B - Residential', days: 'Tue / Thu / Sat 6 AM', collector: 'u-collector' },
+      { id: 'r3', zone: 'Zone C - Industrial', days: 'Mon / Fri 5 AM', collector: 'u-collector' }
+    ],
+    currentUserId: 'u-citizen'
+  };
+}
+function makeSeed(type, location, status) {
+  return {
+    id: id(),
+    type: type,
+    location: location,
+    description: 'Auto-seeded complaint placeholder.',
+    status: status,
+    date: Date.now() - Math.floor(Math.random() * 86400000 * 3),
+    reporter: 'u-citizen'
+  };
+}
 function save(d) { localStorage.setItem(LS, JSON.stringify(d)); localStorage.setItem(LS+'.seeded','1'); }
 var DATA = load();
 function persist() { save(DATA); }
@@ -117,13 +161,34 @@ function complaintChart() {
 }
 
 function tableHtml(comps) {
+  var role = currentRole();
   return '<table><thead><tr><th>Status</th><th>Type</th><th>Location</th><th>Description</th><th>Date</th><th>Actions</th></tr></thead><tbody>'+
     comps.map(function(c){
+      var actions = '';
+      if (role==='admin' || role==='collector') {
+        if (c.status!=='resolved') {
+          actions += '<button class="btn btn-sm btn-p" onclick="ResolveC(\''+c.id+'\')">Resolve</button> ';
+        } else {
+          actions += '<small style="color:var(--s400)">Resolved</small> ';
+        }
+      }
+      if (role==='admin' || c.reporter===DATA.currentUserId) {
+        actions += '<button class="btn btn-sm btn-d" onclick="DeleteC(\''+c.id+'\')">Delete</button>';
+      } else if (role==='citizen') {
+        actions += '<small style="color:var(--s400)">View only</small>';
+      }
       return '<tr><td>'+statusBadge(c.status)+'</td><td><strong>'+c.type+'</strong></td><td>'+c.location+'</td><td>'+
-        c.description.slice(0,60)+(c.description.length>60?'&hellip;':'')+'</td><td>'+fmtTime(c.date)+'</td><td>'+
-        (c.status!=='resolved'? '<button class="btn btn-sm btn-p" onclick="ResolveC(\''+c.id+'\')">Resolve</button> ':'<small style="color:var(--s400)">Resolved</small> ')+
-        '<button class="btn btn-sm btn-d" onclick="DeleteC(\''+c.id+'\')">Delete</button></td></tr>';
+        c.description.slice(0,60)+(c.description.length>60?'&hellip;':'')+'</td><td>'+fmtTime(c.date)+'</td><td>'+actions+'</td></tr>';
     }).join('')+'</tbody></table>';
+}
+function currentRole() {
+  var user = DATA.users.find(function(u){return u.id===DATA.currentUserId;});
+  return user ? user.role : 'citizen';
+}
+function visibleComplaints() {
+  var role = currentRole();
+  if (role==='admin' || role==='collector') return DATA.complaints.slice();
+  return DATA.complaints.filter(function(c){return c.reporter===DATA.currentUserId || !c.reporter;});
 }
 
 // ════════ RESOLVE / DELETE ════════
@@ -140,27 +205,35 @@ window.DeleteC = function(id) {
 
 // ═══════ DASHBOARD ════════
 function renderDashboard() {
-  var open = DATA.complaints.filter(function(c){return c.status!=='resolved'}).length;
-  var resolved = DATA.complaints.filter(function(c){return c.status==='resolved'}).length;
+  var role = currentRole();
+  var visible = visibleComplaints();
+  var open = visible.filter(function(c){return c.status!=='resolved'}).length;
+  var resolved = visible.filter(function(c){return c.status==='resolved'}).length;
+  var reportsToday = visible.filter(function(c){var d=new Date(c.date); var t=new Date(); return d.toDateString()===t.toDateString()}).length;
+  var routeCount = DATA.routes.length;
+  var headerSuffix = role==='admin' ? 'Admin' : role==='collector' ? 'Collector' : 'Citizen';
   app.innerHTML =
+    '<h3 style="font-size:1rem;color:var(--s600);font-weight:600">'+headerSuffix+' Dashboard</h3>'+
     '<div class="stats-grid">'+
       '<div class="stat-card"><span class="label">Open Complaints</span><span class="value">'+open+'</span><span class="secondary">Requires attention</span></div>'+
       '<div class="stat-card"><span class="label">Resolved</span><span class="value">'+resolved+'</span><span class="secondary">All time</span></div>'+
-      '<div class="stat-card warn"><span class="label">Reports Today</span><span class="value">'+DATA.complaints.filter(function(c){var d=new Date(c.date); var t=new Date(); return d.toDateString()===t.toDateString()}).length+'</span><span class="secondary">'+new Date().toLocaleDateString()+'</span></div>'+
-      '<div class="stat-card"><span class="label">Total Reports</span><span class="value">'+DATA.complaints.length+'</span><span class="secondary">All time summary</span></div>'+
+      '<div class="stat-card warn"><span class="label">Reports Today</span><span class="value">'+reportsToday+'</span><span class="secondary">'+new Date().toLocaleDateString()+'</span></div>'+
+      (role==='admin' || role==='collector'
+        ? '<div class="stat-card"><span class="label">Active Routes</span><span class="value">'+routeCount+'</span><span class="secondary">Zones scheduled</span></div>'
+        : '<div class="stat-card"><span class="label">Total Reports</span><span class="value">'+visible.length+'</span><span class="secondary">Your submissions</span></div>')+
     '</div>'+
     '<div class="panel"><div class="panel-h"><span>Complaints by Type</span></div><div class="panel-b">'+complaintChart()+'</div></div>'+
     '<div class="panel"><div class="panel-h"><span>Recent Complaints</span></div><div class="panel-b">'+
-      (DATA.complaints.length===0?'<div class="empty">No complaints yet</div>':tableHtml(DATA.complaints.slice(-5).reverse()))+
+      (visible.length===0?'<div class="empty">No complaints yet</div>':tableHtml(visible.slice(-5).reverse()))+
     '</div></div>';
 }
 
 // ═══════ COMPLAINTS ════════
 function renderComplaints() {
-  var comps = DATA.complaints.slice().reverse();
+  var comps = visibleComplaints().reverse();
   app.innerHTML =
     '<div class="panel"><div class="panel-h"><span>All Complaints ('+comps.length+')</span></div><div class="panel-b">'+
-      (comps.length===0?'<div class="empty">No complaints yet.</div>':tableHtml(comps))+
+      (comps.length===0?'<div class="empty">No complaints visible to your role.</div>':tableHtml(comps))+
     '</div></div>';
 }
 
@@ -181,8 +254,9 @@ window.SubmitReport = function() {
   var loc = document.getElementById('repLoc').value;
   var desc = document.getElementById('repDesc').value;
   if (!loc.trim()) { document.getElementById('repMsg').innerHTML='<span style="color:var(--r500)">Location is required.</span>'; return; }
-  DATA.complaints.push({ id: id(), type: type, location: loc.trim(), description: desc.trim(), status: 'open', date: Date.now() });
+  DATA.complaints.push({ id: id(), type: type, location: loc.trim(), description: desc.trim(), status: 'open', date: Date.now(), reporter: DATA.currentUserId });
   persist();
+  showToast('Report submitted successfully');
   document.getElementById('repMsg').innerHTML='<span style="color:var(--g700)">Report submitted successfully.</span>';
   document.getElementById('repLoc').value='';
   document.getElementById('repDesc').value='';
@@ -190,16 +264,42 @@ window.SubmitReport = function() {
 
 // ═══════ SCHEDULE ════════
 function renderSchedule() {
-  var zones = ['Zone A &mdash; Downtown', 'Zone B &mdash; Residential', 'Zone C &mdash; Industrial'];
+  var role = currentRole();
+  var routes;
+  if (role==='admin') {
+    routes = DATA.routes;
+  } else if (role==='collector') {
+    routes = DATA.routes.filter(function(r){return r.collector===DATA.currentUserId;});
+  } else {
+    routes = DATA.routes;
+  }
   app.innerHTML =
-    '<div class="panel"><div class="panel-h"><span>Weekly Collection Schedule</span></div><div class="panel-b">'+
-      zones.map(function(z,i){
+    '<div class="panel"><div class="panel-h"><span>Weekly Collection Schedule'+(role==='collector'?' (Your Routes)':'')+'</span></div><div class="panel-b">'+
+      routes.map(function(r){
+        var completed = r.completedAt ? '<span class="badge badge-resolved">Completed '+new Date(r.completedAt).toLocaleDateString()+'</span>' : '<span class="badge badge-open">Pending</span>';
+        var markBtn = (role==='collector' && !r.completedAt) ? '<button class="btn btn-sm btn-p" onclick="MarkRouteDone(\''+r.id+'\')">Mark Done</button>' : '';
+        var resetBtn = (role==='admin' && r.completedAt) ? '<button class="btn btn-sm btn-d" onclick="ResetRoute(\''+r.id+'\')">Reset</button>' : '';
         return '<div style="padding:.6rem 0;border-bottom:1px solid var(--s200);display:flex;justify-content:space-between;align-items:center;">'+
-          '<div><strong>'+z+'</strong><br><small style="color:var(--s500);">Mon / Wed / Fri 7 AM</small></div>'+
-          '<span class="badge badge-resolved">Scheduled</span></div>';
+          '<div><strong>'+r.zone+'</strong><br><small style="color:var(--s500);">'+r.days+'</small></div>'+
+          '<div style="display:flex;gap:.5rem;align-items:center">'+completed+markBtn+resetBtn+'</div></div>';
       }).join('')+
+      (routes.length===0?'<div class="empty">No routes assigned.</div>':'')+
     '</div></div>';
 }
+window.MarkRouteDone = function(rid) {
+  var r = DATA.routes.find(function(x){return x.id===rid;});
+  if (!r) return;
+  r.completedAt = Date.now();
+  persist(); render();
+  showToast('Route marked done');
+};
+window.ResetRoute = function(rid) {
+  var r = DATA.routes.find(function(x){return x.id===rid;});
+  if (!r) return;
+  delete r.completedAt;
+  persist(); render();
+  showToast('Route reset');
+};
 
 // ═══════ ROUTER ════════
 var pages = {
@@ -214,6 +314,18 @@ function render() {
   fn();
 }
 
+var toastEl;
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  setTimeout(function(){toastEl.classList.remove('show');}, 2000);
+}
+
 document.querySelector('header nav').addEventListener('click', function(e){
   if (e.target.tagName==='BUTTON' && e.target.dataset.tab) {
     var active = document.querySelector('header nav button.active');
@@ -221,6 +333,24 @@ document.querySelector('header nav').addEventListener('click', function(e){
     e.target.classList.add('active');
     currentTab = e.target.dataset.tab;
     render();
+  }
+});
+
+document.getElementById('roleSwitcher').addEventListener('click', function(e){
+  if (e.target.tagName==='BUTTON' && e.target.dataset.role) {
+    var active = document.querySelector('#roleSwitcher button.active');
+    if (active) active.classList.remove('active');
+    e.target.classList.add('active');
+    var newRole = e.target.dataset.role;
+    var user = DATA.users.find(function(u){return u.role===newRole;});
+    if (user) DATA.currentUserId = user.id; else return;
+    persist();
+    currentTab = 'dashboard';
+    document.querySelector('header nav button.active').classList.remove('active');
+    var dashBtn = document.querySelector('header nav button[data-tab="dashboard"]');
+    if (dashBtn) dashBtn.classList.add('active');
+    render();
+    showToast('Switched to '+newRole+' role');
   }
 });
 
