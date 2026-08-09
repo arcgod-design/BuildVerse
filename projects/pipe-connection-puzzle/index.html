@@ -43,7 +43,7 @@ var G=document.getElementById('game'),S=document.getElementById('status'),W=docu
 var ENDPOINTS=[],TILES=[],WIN=false;
 var F=['_','-','|','L','T','+'];
 function ID(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-function ES(){var d=new Array(36).fill(null);var E=[Math.floor(Math.random()*36),Math.floor(Math.random()*36)];while(E.length<6){var r=Math.floor(Math.random()*36);if(!E.includes(r))E.push(r);}ENDPOINTS=E.map(function(e){return{x:e%6,y=Math.floor(e/6),rot:0}});TILES=[];for(var i=0;i<36;i++){var t=Math.floor(Math.random()*6);TILES.push({id:i,rot:0,types:F[t],endpoint:false});}ENDPOINTS.forEach(function(e){TILES[e.id]={id:e.id,rot:0,types:'N',endpoint:true};});render();}
+function ES(){var d=new Array(36).fill(null);var E=[Math.floor(Math.random()*36),Math.floor(Math.random()*36)];while(E.length<6){var r=Math.floor(Math.random()*36);if(!E.includes(r))E.push(r);}ENDPOINTS=E.map(function(e){return{x:e%6,y:Math.floor(e/6),rot:0}});TILES=[];for(var i=0;i<36;i++){var t=Math.floor(Math.random()*6);TILES.push({id:i,rot:0,types:F[t],endpoint:false});}ENDPOINTS.forEach(function(e){TILES[e.id]={id:e.id,rot:0,types:'N',endpoint:true};});render();}
 function start(){ENDPOINTS=[];TILES=[];WIN=false;S.innerHTML='Starting new puzzle...';document.getElementById('game').innerHTML='';setTimeout(ES,50);}
 function pipeIcon(t){var n=TILES[t];if(n.endpoint)return'<span class="np">'+[(n.x+1)%6+','+(n.y+1)]+':'+n.x+'_'+n.y+'</span>';return'<svg viewBox="0 0 24 24" class="pipe base"><path class="pipe-'+n.rot+'" d="'+pathFor(n)+'"/></svg>';}
 function pathFor(t){return t.endpoint?'M12 4 L12 20':'M12 4 L12 20';}
